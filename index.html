@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>لوحة تحكم إيست كوست</title>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyAh1vuaCYYydDPN7-oU5iQOvWnbK5MaNLM",
+      authDomain: "east-cost-ly.firebaseapp.com",
+      databaseURL: "https://east-cost-ly-default-rtdb.firebaseio.com",
+      projectId: "east-cost-ly",
+      storageBucket: "east-cost-ly.firebasestorage.app",
+      messagingSenderId: "948062882674",
+      appId: "1:948062882674:web:45c530c3c31c5c9ac26beb"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+  </script>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-4 text-right font-sans">
+
+  <div class="max-w-6xl mx-auto">
+    <div class="bg-orange-600 text-white p-6 rounded-xl shadow mb-6 text-center">
+        <h1 class="text-2xl font-bold">إدارة ورشة إيست كوست</h1>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3 bg-white p-6 rounded-xl shadow-md mb-8 border-t-4 border-orange-500">
+      <input id="carModel" placeholder="نوع السيارة" class="border p-3 rounded-lg focus:outline-orange-500" />
+      <input id="carNumber" placeholder="رقم السيارة" class="border p-3 rounded-lg focus:outline-orange-500" />
+      <input id="carDate" type="date" class="border p-3 rounded-lg focus:outline-orange-500" />
+      <button onclick="addCar()" class="bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold transition">➕ إضافة سيارة</button>
+    </div>
+
+    <div class="bg-white rounded-xl shadow overflow-hidden">
+      <table class="w-full">
+          <thead class="bg-orange-50 text-orange-800">
+          <tr>
+              <th class="p-3">كلمة سر التتبع</th>
+              <th class="p-3">نوع السيارة</th>
+              <th class="p-3">رقم السيارة</th>
+              <th class="p-3">الحالة</th>
+              <th class="p-3">العمليات</th>
+          </tr>
+          </thead>
+          <tbody id="carsTable" class="text-center"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script>
+    function generatePass(length) {
+      let res = '';
+      for (let i = 0; i < length; i++) res += Math.floor(Math.random() * 10);
+      return res;
+    }
+
+    function addCar(){
+      const model=document.getElementById("carModel").value;
+      const number=document.getElementById("carNumber").value;
+      const date=document.getElementById("carDate").value;
+      if(!model||!number||!date) return alert("⚠️ يرجى إكمال البيانات");
+      
+      const carPass = generatePass(4);
+      db.ref("cars").push({
+          model, number, date, status:"قيد الانتظار", passwordCar: carPass
+      }).then(() => {
+          alert("✅ تمت الإضافة\nكلمة سر العميل: " + carPass);
+          document.getElementById("carModel").value=""; 
+          document.getElementById("carNumber").value="";
+      });
+    }
+
+    function loadCars(){
+      db.ref("cars").on("value", snap=>{
+        const data=snap.val();
+        const table=document.getElementById("carsTable");
+        table.innerHTML="";
+        if(data){
+            for(let key in data){
+              const car=data[key];
+              const tr=document.createElement("tr");
+              tr.className="border-b";
+              tr.innerHTML=`
+                <td class="p-3 font-mono font-bold text-orange-600">${car.passwordCar}</td>
+                <td class="p-3 font-bold">${car.model}</td>
+                <td class="p-3">${car.number}</td>
+                <td class="p-3">
+                  <select onchange="updateStatus('${key}', this.value)" class="border rounded p-1 bg-white">
+                    <option ${car.status==="قيد الانتظار"?"selected":""}>قيد الانتظار</option>
+                    <option ${car.status==="قيد الصيانة"?"selected":""}>قيد الصيانة</option>
+                    <option ${car.status==="جاهزة"?"selected":""}>جاهزة</option>
+                  </select>
+                </td>
+                <td class="p-3"><button onclick="deleteCar('${key}')" class="text-red-400 hover:text-red-600 text-sm">حذف</button></td>
+              `;
+              table.appendChild(tr);
+            }
+        }
+      });
+    }
+    
+    function updateStatus(key, newStatus){
+      db.ref(`cars/${key}`).update({status: newStatus});
+    }
+
+    function deleteCar(key){
+      if(confirm("❌ هل أنت متأكد من حذف هذه السيارة؟")) db.ref(`cars/${key}`).remove();
+    }
+
+    window.onload = loadCars;
+  </script>
+</body>
+</html>
