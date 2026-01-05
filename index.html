@@ -48,11 +48,12 @@
     <div id="workshopSection">
         <div class="bg-white p-5 rounded-2xl shadow-sm mb-6 border-t-4 border-orange-500">
           <h2 class="text-lg font-bold mb-4 text-gray-700">🚗 إضافة سيارة داخل الورشة</h2>
-          <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
             <input id="carModel" placeholder="نوع السيارة" class="border p-3 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none bg-gray-50" />
             <input id="carNumber" placeholder="رقم السيارة" class="border p-3 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none bg-gray-50" />
             <input id="carDate" type="date" class="border p-3 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none bg-gray-50" />
-            <button onclick="addCar()" class="bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold py-3 transition shadow-md">➕ إضافة للورشة</button>
+            <input id="carImage" type="file" accept="image/*" class="border p-2 rounded-xl bg-gray-50 text-xs" />
+            <button onclick="addCar()" class="lg:col-span-4 bg-orange-600 hover:bg-orange-700 text-white rounded-xl font-bold py-3 transition shadow-md">➕ إضافة للورشة</button>
           </div>
         </div>
 
@@ -78,7 +79,6 @@
   </div>
 
   <script>
-    // --- Core Functions ---
     function switchTab(tab) {
         if(tab === 'workshop') {
             document.getElementById('workshopSection').classList.remove('hidden');
@@ -99,20 +99,37 @@
       return res;
     }
 
-    // --- Workshop Logic ---
-    function addCar(){
+    // وظيفة تحويل الصورة لـ Base64
+    function toBase64(file) {
+        return new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.readAsDataURL(file);
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = error => reject(error);
+        });
+    }
+
+    async function addCar(){
       const model=document.getElementById("carModel").value;
       const number=document.getElementById("carNumber").value;
       const date=document.getElementById("carDate").value;
+      const imageFile=document.getElementById("carImage").files[0];
+      
       if(!model||!number||!date) return alert("⚠️ يرجى إكمال البيانات");
       
+      let imageData = "";
+      if(imageFile) {
+          imageData = await toBase64(imageFile);
+      }
+
       const carPass = generatePass(4);
       db.ref("cars").push({
-          model, number, date, status:"قيد الانتظار", passwordCar: carPass
+          model, number, date, status:"قيد الانتظار", passwordCar: carPass, image: imageData
       }).then(() => {
           alert("✅ تمت الإضافة للورشة\nكلمة السر: " + carPass);
           document.getElementById("carModel").value=""; 
           document.getElementById("carNumber").value="";
+          document.getElementById("carImage").value="";
       });
     }
 
@@ -130,9 +147,10 @@
               const card = document.createElement("div");
               card.className = "bg-white p-4 rounded-xl shadow-sm border border-gray-200 relative";
               card.innerHTML = `
+                ${car.image ? `<img src="${car.image}" class="w-full h-32 object-cover rounded-lg mb-3">` : ''}
                 <div class="flex justify-between items-start mb-3">
                     <span class="bg-orange-100 text-orange-700 text-xs font-bold px-2 py-1 rounded">${car.status}</span>
-                    <span class="font-mono font-bold text-orange-600">كلمة سر السيارة: ${car.passwordCar}</span>
+                    <span class="font-mono font-bold text-orange-600">كلمة سر: ${car.passwordCar}</span>
                 </div>
                 <h3 class="font-bold text-gray-800">${car.model}</h3>
                 <p class="text-sm text-gray-500 mb-4">رقم السيارة: ${car.number}</p>
@@ -152,10 +170,8 @@
       });
     }
 
-    // --- Online Bookings Logic (The new part) ---
     function loadBookings(){
-        // سنفترض أن الحجوزات من التطبيق تخزن في "appointments"
-        db.ref("appointments").on("value", snap => {
+        db.ref("حجوزات").on("value", snap => {
             const data = snap.val();
             const container = document.getElementById("bookingsContainer");
             const badge = document.getElementById("bookingBadge");
@@ -174,10 +190,10 @@
                         <div class="flex justify-between text-xs text-blue-600 mb-2 font-bold">
                             <span>📅 موعد مطلوب: ${b.date || 'غير محدد'}</span>
                         </div>
-                        <h3 class="font-bold text-lg">${b.model || 'سيارة غير معروفة'}</h3>
+                        <h3 class="font-bold text-lg">${b.carModel || 'سيارة غير معروفة'}</h3>
                         <p class="text-gray-700 my-1">📞 ${b.phone || 'بدون رقم'}</p>
                         <div class="grid grid-cols-2 gap-2 mt-4">
-                            <button onclick="confirmBooking('${key}', '${b.model}', '${b.phone}')" class="bg-green-500 text-white py-2 rounded-lg text-xs font-bold shadow-sm">قبول وبدء صيانة</button>
+                            <button onclick="confirmBooking('${key}', '${b.carModel}', '${b.phone}')" class="bg-green-500 text-white py-2 rounded-lg text-xs font-bold shadow-sm">قبول وبدء صيانة</button>
                             <button onclick="deleteBooking('${key}')" class="bg-gray-100 text-gray-500 py-2 rounded-lg text-xs font-bold">رفض الطلب</button>
                         </div>
                     `;
@@ -192,7 +208,6 @@
 
     function confirmBooking(key, model, phone) {
         const carPass = generatePass(4);
-        // نقل البيانات من الحجوزات إلى الورشة
         db.ref("cars").push({
             model: model,
             number: "انتظار التزويد",
@@ -201,13 +216,13 @@
             passwordCar: carPass,
             clientPhone: phone
         }).then(() => {
-            db.ref(`appointments/${key}`).remove();
+            db.ref(`حجوزات/${key}`).remove();
             alert("✅ تم تحويل الحجز إلى الورشة بنجاح\nكلمة تتبع العميل: " + carPass);
         });
     }
 
     function deleteBooking(key) {
-        if(confirm("هل تريد رفض وحذف هذا الحجز؟")) db.ref(`appointments/${key}`).remove();
+        if(confirm("هل تريد رفض وحذف هذا الحجز؟")) db.ref(`حجوزات/${key}`).remove();
     }
 
     function updateStatus(key, newStatus){
